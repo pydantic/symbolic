@@ -60,8 +60,30 @@ impl<'data> SourceLocation<'data> {
 
     /// The source of the file this location belongs to.
     pub fn file_source(&self) -> Option<&'data str> {
-        self.file.and_then(|file| file.source)
+        self.file.and_then(|file| file.source())
     }
+}
+
+/// Returns the bytes of the string at `offset` in a `watto::StringTable` buffer, without a UTF-8
+/// check.
+///
+/// A string is an unsigned LEB128 length, then that many bytes. `watto` only exposes a read that
+/// checks the whole string as UTF-8. For an embedded source, that check costs time in proportion
+/// to the file size on every lookup. [`File`] checks only the part that a caller asks for.
+fn read_string_bytes(buffer: &[u8], offset: usize) -> Option<&[u8]> {
+    let mut len = 0usize;
+    let mut shift = 0u32;
+    let mut pos = offset;
+    loop {
+        let byte = *buffer.get(pos)?;
+        pos += 1;
+        len |= usize::from(byte & 0x7f).checked_shl(shift)?;
+        if byte & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+    }
+    buffer.get(pos..pos.checked_add(len)?)
 }
 
 type Result<T, E = Error> = std::result::Result<T, E>;
@@ -156,7 +178,7 @@ impl<'data> SourceMapCache<'data> {
 
     fn resolve_file(&self, raw_file: &raw::File) -> Option<File<'data>> {
         let name = self.get_string(raw_file.name_offset);
-        let source = self.get_string(raw_file.source_offset);
+        let source = read_string_bytes(self.string_bytes, raw_file.source_offset as usize);
         let line_offsets = self
             .line_offsets
             .get(raw_file.line_offsets_start as usize..raw_file.line_offsets_end as usize)?;
@@ -264,7 +286,7 @@ pub enum Error {
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct File<'data> {
     name: Option<&'data str>,
-    source: Option<&'data str>,
+    source: Option<&'data [u8]>,
     line_offsets: &'data [raw::LineOffset],
 }
 
@@ -276,7 +298,7 @@ impl<'data> File<'data> {
 
     /// Returns the source of this file.
     pub fn source(&self) -> Option<&'data str> {
-        self.source
+        std::str::from_utf8(self.source?).ok()
     }
 
     /// Returns the requested source line if possible.
@@ -287,7 +309,7 @@ impl<'data> File<'data> {
         let to = next_line_no
             .and_then(|next_line_no| self.line_offsets.get(next_line_no))
             .map_or(source.len(), |lo| lo.0 as usize);
-        source.get(from..to)
+        std::str::from_utf8(source.get(from..to)?).ok()
     }
 }
 
@@ -327,7 +349,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -343,7 +365,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -360,7 +382,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -378,7 +400,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
