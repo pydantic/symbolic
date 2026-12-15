@@ -14,7 +14,7 @@ fn test_missing_debug_id() {
     let map = sourcemap::SourceMap::from_slice(data).unwrap();
 
     // A map without an embedded debug id can't be checked against the module, so it is accepted.
-    assert!(WasmSourceMapObject::new(module, map).is_ok());
+    assert!(WasmSourceMapObject::new(&module, map).is_ok());
 }
 
 #[test]
@@ -39,7 +39,7 @@ fn test_object_delegates_to_module() {
     let module_arch = module.arch();
     let module_symbol_count = module.symbols().count();
 
-    let object = WasmSourceMapObject::new(module, map).unwrap();
+    let object = WasmSourceMapObject::new(&module, map).unwrap();
 
     assert_eq!(object.debug_id(), module_debug_id);
     assert_eq!(object.code_id(), module_code_id);
@@ -58,7 +58,7 @@ fn test_debug_id_mismatch() {
     let map_json = br#"{"version":3,"sources":["a.c"],"names":[],"mappings":"gBAAA","debugId":"00000000-0000-0000-0000-000000000001"}"#;
     let map = sourcemap::SourceMap::from_slice(map_json).unwrap();
 
-    let result = WasmSourceMapObject::new(module, map);
+    let result = WasmSourceMapObject::new(&module, map);
 
     let Err(WasmSourceMapError::DebugIdMismatch {
         module_id: got_module,
@@ -83,7 +83,7 @@ fn test_session_functions() {
     let module = WasmObject::parse(&wasm_bytes).unwrap();
     let map_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm.map")).unwrap();
     let map = sourcemap::SourceMap::from_slice(&map_bytes).unwrap();
-    let object = WasmSourceMapObject::new(module, map).unwrap();
+    let object = WasmSourceMapObject::new(&module, map).unwrap();
     let session = object.debug_session().unwrap();
     let functions: Vec<_> = session.functions().map(Result::unwrap).collect();
     assert_eq!(functions.len(), object.symbols().count());
@@ -107,7 +107,7 @@ fn test_session_files() {
     let module = WasmObject::parse(&wasm_bytes).unwrap();
     let map_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm.map")).unwrap();
     let map = sourcemap::SourceMap::from_slice(&map_bytes).unwrap();
-    let object = WasmSourceMapObject::new(module, map).unwrap();
+    let object = WasmSourceMapObject::new(&module, map).unwrap();
     let session = object.debug_session().unwrap();
 
     // The map's `sources`: the app's own file, then the libc files Emscripten linked in.

@@ -35,7 +35,7 @@ fn build_symcache_bytes() -> Vec<u8> {
     let map_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm.map")).unwrap();
     let map = sourcemap::SourceMap::from_slice(&map_bytes).unwrap();
 
-    let wasm_object = WasmSourceMapObject::new(module, map).unwrap();
+    let wasm_object = WasmSourceMapObject::new(&module, map).unwrap();
 
     let mut buffer = Vec::new();
     let mut converter = SymCacheConverter::new();
@@ -109,7 +109,7 @@ fn test_symcache_unsorted_and_duplicate_entries() {
         br#"{"version":3,"sources":["a.c"],"names":[],"mappings":"gcA6BA,hBAVA,gBAoBA"}"#,
     )
     .unwrap();
-    let wasm_object = WasmSourceMapObject::new(module, map).unwrap();
+    let wasm_object = WasmSourceMapObject::new(&module, map).unwrap();
 
     let mut buffer = Vec::new();
     let mut converter = SymCacheConverter::new();

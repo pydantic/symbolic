@@ -156,12 +156,15 @@ impl<'session> DebugSession<'session> for WasmSourceMapDebugSession<'_> {
 ///
 /// The module provides the functions (start and size of each body) and the map provides the file
 /// and line for each address, so this works for modules without DWARF.
-pub struct WasmSourceMapObject<'data> {
-    module: WasmObject<'data>,
+///
+/// The module is borrowed, so a caller that already parsed it, for example as an
+/// [`Object::Wasm`](crate::Object::Wasm), needn't parse or copy it again.
+pub struct WasmSourceMapObject<'data, 'module> {
+    module: &'module WasmObject<'data>,
     map: sourcemap::SourceMap,
 }
 
-impl<'data> WasmSourceMapObject<'data> {
+impl<'data, 'module> WasmSourceMapObject<'data, 'module> {
     /// Combines a WASM module with its source map.
     ///
     /// # Errors
@@ -169,7 +172,7 @@ impl<'data> WasmSourceMapObject<'data> {
     /// [`WasmSourceMapError::DebugIdMismatch`] if the map has an embedded debug id that differs
     /// from the module's. A map without a debug id is accepted.
     pub fn new(
-        module: WasmObject<'data>,
+        module: &'module WasmObject<'data>,
         map: sourcemap::SourceMap,
     ) -> Result<Self, WasmSourceMapError> {
         if let Some(map_id) = map.get_debug_id()
@@ -185,7 +188,9 @@ impl<'data> WasmSourceMapObject<'data> {
     }
 }
 
-impl<'data: 'object, 'object> ObjectLike<'data, 'object> for WasmSourceMapObject<'data> {
+impl<'data: 'object, 'module: 'object, 'object> ObjectLike<'data, 'object>
+    for WasmSourceMapObject<'data, 'module>
+{
     type Error = WasmSourceMapError;
     type SymbolIterator = WasmSymbolIterator<'data, 'object>;
     type Session = WasmSourceMapDebugSession<'object>;
