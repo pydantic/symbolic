@@ -77,7 +77,13 @@ fn read_string_bytes(buffer: &[u8], offset: usize) -> Option<&[u8]> {
     loop {
         let byte = *buffer.get(pos)?;
         pos += 1;
-        len |= usize::from(byte & 0x7f).checked_shl(shift)?;
+        let part = usize::from(byte & 0x7f);
+        let shifted = part.checked_shl(shift)?;
+        // `checked_shl` drops high bits. A length that does not fit in `usize` is corrupt.
+        if shifted >> shift != part {
+            return None;
+        }
+        len |= shifted;
         if byte & 0x80 == 0 {
             break;
         }
@@ -340,6 +346,25 @@ impl<'data> Iterator for Files<'data> {
 mod tests {
     use super::*;
     use crate::SourceMapCacheWriter;
+
+    #[test]
+    fn read_string_bytes_lengths() {
+        assert_eq!(
+            read_string_bytes(&[3, b'a', b'b', b'c'], 0),
+            Some(&b"abc"[..])
+        );
+        // A two-byte length: 0x80 0x01 is 128.
+        let mut buf = vec![0x80, 0x01];
+        buf.extend(std::iter::repeat_n(b'x', 128));
+        assert_eq!(read_string_bytes(&buf, 0).map(<[u8]>::len), Some(128));
+        // The declared length is longer than the buffer.
+        assert_eq!(read_string_bytes(&[5, b'a'], 0), None);
+        // A length with bits above `usize::BITS` must not wrap to a short length.
+        let mut overflow = vec![0x80; 9];
+        overflow.push(0x7e);
+        overflow.push(b'a');
+        assert_eq!(read_string_bytes(&overflow, 0), None);
+    }
 
     #[test]
     fn lines_empty_file() {
