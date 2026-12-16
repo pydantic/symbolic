@@ -418,7 +418,7 @@ mod tests {
             let offsets: Vec<_> = strings.iter().map(|s| table.insert(s)).collect();
             let buffer = table.as_bytes();
             for (s, offset) in strings.iter().zip(offsets) {
-                assert_eq!(read_string_bytes(buffer, offset as usize), Some(s.as_bytes()));
+                assert_eq!(read_string_bytes(buffer, offset), Some(s.as_bytes()));
             }
         }
     }
