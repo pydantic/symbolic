@@ -366,6 +366,63 @@ mod tests {
         assert_eq!(read_string_bytes(&overflow, 0), None);
     }
 
+    /// Compares `read_string_bytes` with `watto::StringTable::read`, which checks UTF-8.
+    fn assert_same_as_watto(buffer: &[u8], offset: usize) {
+        // `watto` adds the offset and the length without a check, and that can overflow.
+        let Ok(expected) = std::panic::catch_unwind(|| StringTable::read(buffer, offset).ok())
+        else {
+            return;
+        };
+        let actual = read_string_bytes(buffer, offset);
+        match expected {
+            Some(s) => assert_eq!(actual, Some(s.as_bytes())),
+            None => {
+                if let Some(bytes) = actual {
+                    assert!(std::str::from_utf8(bytes).is_err());
+                }
+            }
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn read_string_bytes_matches_watto_on_any_bytes(
+            buffer in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..64),
+            offset in 0usize..72,
+        ) {
+            assert_same_as_watto(&buffer, offset);
+        }
+
+        #[test]
+        fn read_string_bytes_matches_watto_on_long_lengths(
+            // Continuation bytes, mostly with a zero payload, so that the length also hits
+            // the overflow edge at `usize::BITS`.
+            prefix in proptest::collection::vec(
+                proptest::prop_oneof![3 => proptest::strategy::Just(0x80u8), 1 => 0x80u8..=0xff],
+                0..12,
+            ),
+            last in 0u8..0x80,
+            tail in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..300),
+        ) {
+            let mut buffer = prefix;
+            buffer.push(last);
+            buffer.extend(tail);
+            assert_same_as_watto(&buffer, 0);
+        }
+
+        #[test]
+        fn read_string_bytes_reads_every_inserted_string(
+            strings in proptest::collection::vec(".{0,200}", 1..20),
+        ) {
+            let mut table = watto::StringTable::new();
+            let offsets: Vec<_> = strings.iter().map(|s| table.insert(s)).collect();
+            let buffer = table.as_bytes();
+            for (s, offset) in strings.iter().zip(offsets) {
+                assert_eq!(read_string_bytes(buffer, offset as usize), Some(s.as_bytes()));
+            }
+        }
+    }
+
     #[test]
     fn lines_empty_file() {
         let source = "";
